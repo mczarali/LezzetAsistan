@@ -56,6 +56,9 @@ data class RecipeResponse(
 data class Recipe(
     @SerialName("ad")
     val ad: String = "",
+    @SerialName("aramaTerimi")
+    val aramaTerimi: String = "",
+    val gorselUrl: String? = null,
     @SerialName("aciklama")
     val aciklama: String = "",
     @SerialName("mutfak")

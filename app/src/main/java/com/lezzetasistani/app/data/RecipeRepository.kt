@@ -4,6 +4,10 @@ import com.lezzetasistani.app.model.AlcoholPreference
 import com.lezzetasistani.app.model.Recipe
 import com.lezzetasistani.app.model.RecipeCategory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -20,7 +24,8 @@ sealed interface RecipeFetchResult {
 }
 
 class RecipeRepository(
-    private val apiService: GeminiApiService = GeminiApiService()
+    private val apiService: GeminiApiService = GeminiApiService(),
+    private val pixabayApiService: PixabayApiService = PixabayApiService()
 ) {
 
     suspend fun searchRecipes(
@@ -33,7 +38,22 @@ class RecipeRepository(
             if (recipes.isEmpty()) {
                 RecipeFetchResult.Empty
             } else {
-                RecipeFetchResult.Success(recipes)
+                // Eşzamanlı olarak Pixabay'dan görsel url'leri al
+                val recipesWithImages = coroutineScope {
+                    val deferreds = recipes.map { recipe ->
+                        async(Dispatchers.IO) {
+                            if (recipe.aramaTerimi.isNotBlank()) {
+                                val imgUrl = pixabayApiService.searchImage(recipe.aramaTerimi)
+                                recipe.copy(gorselUrl = imgUrl)
+                            } else {
+                                recipe
+                            }
+                        }
+                    }
+                    awaitAll(*deferreds.toTypedArray())
+                }
+
+                RecipeFetchResult.Success(recipesWithImages)
             }
         } catch (e: CancellationException) {
             throw e

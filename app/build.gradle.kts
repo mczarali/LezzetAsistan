@@ -19,6 +19,12 @@ val geminiApiKey = (localProperties.getProperty("GEMINI_API_KEY")
     .trim()
     .replace("\"", "\\\"")
 
+val pixabayApiKey = (localProperties.getProperty("PIXABAY_API_KEY")
+    ?: System.getenv("PIXABAY_API_KEY")
+    ?: "")
+    .trim()
+    .replace("\"", "\\\"")
+
 val releaseKeystorePath = (localProperties.getProperty("RELEASE_KEYSTORE_PATH")
     ?: System.getenv("RELEASE_KEYSTORE_PATH")
     ?: "").trim()
@@ -46,6 +52,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        buildConfigField("String", "PIXABAY_API_KEY", "\"$pixabayApiKey\"")
     }
 
     signingConfigs {
@@ -117,6 +124,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.3.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    // Görsel Yükleme (Coil)
+    implementation("io.coil-kt:coil-compose:2.6.0")
 
     // Örnek Test Dosyaları İçin Standart Bağımlılıklar
     testImplementation("junit:junit:4.13.2")

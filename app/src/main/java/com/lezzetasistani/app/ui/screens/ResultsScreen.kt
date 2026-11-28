@@ -40,9 +40,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lezzetasistani.app.model.Recipe
 import com.lezzetasistani.app.model.RecipeCategory
@@ -188,45 +193,68 @@ private fun RecipeSummaryCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = recipe.ad,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            // Küçük Görsel (Thumbnail)
+            if (!recipe.gorselUrl.isNullOrBlank()) {
+                coil.compose.AsyncImage(
+                    model = coil.request.ImageRequest.Builder(LocalContext.current)
+                        .data(recipe.gorselUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = recipe.ad,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(100.dp)
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+            }
 
-            Text(
-                text = recipe.aciklama,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (recipe.mutfak.isNotBlank()) {
-                    InfoBadge(
-                        icon = Icons.Rounded.Public,
-                        text = recipe.mutfak,
-                        containerColor = containerColor,
-                        contentColor = onContainerColor
-                    )
-                }
+                Text(
+                    text = recipe.ad,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-                if (recipe.sureDakika > 0) {
-                    InfoBadge(
-                        icon = Icons.Rounded.Timer,
-                        text = "${recipe.sureDakika} dk",
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Text(
+                    text = recipe.aciklama,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (recipe.mutfak.isNotBlank()) {
+                        InfoBadge(
+                            icon = Icons.Rounded.Public,
+                            text = recipe.mutfak,
+                            containerColor = containerColor,
+                            contentColor = onContainerColor
+                        )
+                    }
+
+                    if (recipe.sureDakika > 0) {
+                        InfoBadge(
+                            icon = Icons.Rounded.Timer,
+                            text = "${recipe.sureDakika} dk",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

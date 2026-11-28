@@ -271,10 +271,11 @@ class GeminiApiService(
             4. Yalnızca gerçek, bilinen, lezzeti ve beğenilirliği kanıtlanmış başarılı tarifler ver. Asla uydurma, saçma veya garip malzeme kombinasyonları üretme.
             5. Tarifleri en başarılı, en popüler ve malzemelerle en uyumlu olandan başlayarak sırala. En fazla $MAX_RECIPES tarif döndür.
             6. Eğer $MAX_RECIPES tane gerçekten iyi ve bilinen tarif yoksa daha az tarif döndür; sayıyı doldurmak için kesinlikle uydurma tarif ekleme. Girilen malzemelerle gerçekten bilinen ve başarılı hiçbir tarif yapılamıyorsa "tarifler" listesini tamamen boş ([]) döndür.
-            7. Tüm alanlar doğal, akıcı ve doğru Türkçe olsun.
-            8. "aciklama" alanı tam olarak bir cümlelik, net ve iştah açıcı bir özet olsun.
-            9. "malzemeler" listesindeki her öğe açık ölçü birimiyle yazılsın (örn: "2 yemek kaşığı zeytinyağı", "45 ml votka").
-            10. "adimlar" listesi baştan sona net, anlaşılır ve uygulanabilir hazırlama adımları içersin (adım numaralarını metnin başına yazma, sadece adım açıklamasını yaz).
+            7. Tüm alanlar doğal, akıcı ve doğru Türkçe olsun. SADECE 'aramaTerimi' alanı İngilizce olmalıdır.
+            8. "aramaTerimi" alanı için, yemeği en iyi anlatan İngilizce anahtar kelime veya kelime grubunu yaz (Örn: "stuffed eggplant meat", "turkish kebab", "chocolate cake"). Bu etiket Pixabay'de görsel aramak için kullanılacaktır.
+            9. "aciklama" alanı tam olarak bir cümlelik, net ve iştah açıcı bir özet olsun.
+            10. "malzemeler" listesindeki her öğe açık ölçü birimiyle yazılsın (örn: "2 yemek kaşığı zeytinyağı", "45 ml votka").
+            11. "adimlar" listesi baştan sona net, anlaşılır ve uygulanabilir hazırlama adımları içersin (adım numaralarını metnin başına yazma, sadece adım açıklamasını yaz).
         """.trimIndent()
     }
 
@@ -307,6 +308,10 @@ class GeminiApiService(
                             putJsonObject("ad") {
                                 put("type", "STRING")
                                 put("description", "Tarifin Türkçe adı")
+                            }
+                            putJsonObject("aramaTerimi") {
+                                put("type", "STRING")
+                                put("description", "Pixabay görsel araması için yemeğin İngilizce çevirisi veya arama etiketi (örn: chocolate cake)")
                             }
                             putJsonObject("aciklama") {
                                 put("type", "STRING")
@@ -355,6 +360,7 @@ class GeminiApiService(
                         }
                         putJsonArray("required") {
                             add("ad")
+                            add("aramaTerimi")
                             add("aciklama")
                             add("mutfak")
                             add("sureDakika")

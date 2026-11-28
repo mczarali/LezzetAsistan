@@ -51,9 +51,13 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.lezzetasistani.app.model.Recipe
 import com.lezzetasistani.app.model.RecipeCategory
 import com.lezzetasistani.app.ui.components.AlcoholWarningFooter
@@ -133,6 +137,29 @@ fun RecipeDetailScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Büyük Görsel Kartı (Eğer varsa)
+            if (!recipe.gorselUrl.isNullOrBlank()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(recipe.gorselUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = recipe.ad,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        )
+                    }
+                }
+            }
+
             // Başlık ve Temel Bilgiler Kartı
             item {
                 Card(

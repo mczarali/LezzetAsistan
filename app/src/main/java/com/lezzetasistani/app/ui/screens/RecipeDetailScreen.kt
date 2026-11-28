@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +90,7 @@ fun RecipeDetailScreen(
                 },
                 actions = {
                     if (recipe != null) {
-                        IconButton(onClick = { shareRecipe(context, recipe) }) {
+                        IconButton(onClick = { shareRecipe(context, category, recipe) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = "Tarifi Paylaş"
@@ -428,31 +429,41 @@ private fun SectionHeader(
     }
 }
 
-private fun shareRecipe(context: Context, recipe: Recipe) {
-    val text = buildString {
-        appendLine("🍽️ ${recipe.ad}")
-        if (recipe.aciklama.isNotBlank()) {
-            appendLine(recipe.aciklama)
-        }
-        appendLine()
-        if (recipe.mutfak.isNotBlank()) appendLine("📍 Mutfak: ${recipe.mutfak}")
-        if (recipe.sureDakika > 0) appendLine("⏱️ Süre: ${recipe.sureDakika} dk")
-        if (recipe.kisiSayisi > 0) appendLine("👥 Kişi Sayısı: ${recipe.kisiSayisi}")
-        appendLine()
-        appendLine("🛒 MALZEMELER:")
-        recipe.malzemeler.forEach { appendLine("• $it") }
-        appendLine()
-        appendLine("👩‍🍳 HAZIRLANIŞI:")
-        recipe.adimlar.forEachIndexed { index, step -> appendLine("${index + 1}. $step") }
-        appendLine()
-        append("Lezzet Asistanı ile hazırlandı ✨")
+internal fun buildShareRecipeText(category: RecipeCategory, recipe: Recipe): String = buildString {
+    appendLine("🍽️ ${recipe.ad}")
+    if (recipe.aciklama.isNotBlank()) {
+        appendLine(recipe.aciklama)
     }
+    appendLine()
+    if (recipe.mutfak.isNotBlank()) appendLine("📍 Mutfak: ${recipe.mutfak}")
+    if (recipe.sureDakika > 0) appendLine("⏱️ Süre: ${recipe.sureDakika} dk")
+    if (recipe.kisiSayisi > 0) appendLine("👥 Kişi Sayısı: ${recipe.kisiSayisi}")
+    if (category == RecipeCategory.KOKTEYL) {
+        recipe.alkollu?.let { appendLine("🍸 İçerik: ${if (it) "Alkollü" else "Alkolsüz"}") }
+        if (!recipe.bardak.isNullOrBlank()) appendLine("🥃 Bardak: ${recipe.bardak}")
+        if (!recipe.susleme.isNullOrBlank()) appendLine("🌿 Süsleme: ${recipe.susleme}")
+    }
+    appendLine()
+    appendLine("🛒 MALZEMELER:")
+    recipe.malzemeler.forEach { appendLine("• $it") }
+    appendLine()
+    appendLine("👩‍🍳 HAZIRLANIŞI:")
+    recipe.adimlar.forEachIndexed { index, step -> appendLine("${index + 1}. $step") }
+    appendLine()
+    append("Lezzet Asistanı ile hazırlandı ✨")
+}
 
+private fun shareRecipe(context: Context, category: RecipeCategory, recipe: Recipe) {
+    val text = buildShareRecipeText(category, recipe)
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
         putExtra(Intent.EXTRA_TEXT, text)
         type = "text/plain"
     }
     val shareIntent = Intent.createChooser(sendIntent, "Tarifi Paylaş")
-    context.startActivity(shareIntent)
+    try {
+        context.startActivity(shareIntent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Paylaşım uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
+    }
 }

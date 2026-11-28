@@ -13,10 +13,24 @@ val localProperties = Properties().apply {
     }
 }
 
-val geminiApiKey = localProperties
-    .getProperty("GEMINI_API_KEY", "")
+val geminiApiKey = (localProperties.getProperty("GEMINI_API_KEY")
+    ?: System.getenv("GEMINI_API_KEY")
+    ?: "")
     .trim()
     .replace("\"", "\\\"")
+
+val releaseKeystorePath = (localProperties.getProperty("RELEASE_KEYSTORE_PATH")
+    ?: System.getenv("RELEASE_KEYSTORE_PATH")
+    ?: "").trim()
+val releaseKeystorePassword = (localProperties.getProperty("RELEASE_KEYSTORE_PASSWORD")
+    ?: System.getenv("RELEASE_KEYSTORE_PASSWORD")
+    ?: "").trim()
+val releaseKeyAlias = (localProperties.getProperty("RELEASE_KEY_ALIAS")
+    ?: System.getenv("RELEASE_KEY_ALIAS")
+    ?: "").trim()
+val releaseKeyPassword = (localProperties.getProperty("RELEASE_KEY_PASSWORD")
+    ?: System.getenv("RELEASE_KEY_PASSWORD")
+    ?: "").trim()
 
 android {
     namespace = "com.lezzetasistani.app"
@@ -26,18 +40,36 @@ android {
         applicationId = "com.lezzetasistani.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
+    signingConfigs {
+        if (
+            releaseKeystorePath.isNotEmpty() &&
+            releaseKeystorePassword.isNotEmpty() &&
+            releaseKeyAlias.isNotEmpty() &&
+            releaseKeyPassword.isNotEmpty() &&
+            rootProject.file(releaseKeystorePath).exists()
+        ) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -88,6 +120,8 @@ dependencies {
 
     // Örnek Test Dosyaları İçin Standart Bağımlılıklar
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 

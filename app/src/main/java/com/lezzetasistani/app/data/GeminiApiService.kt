@@ -5,6 +5,7 @@ import com.lezzetasistani.app.model.AlcoholPreference
 import com.lezzetasistani.app.model.Recipe
 import com.lezzetasistani.app.model.RecipeCategory
 import com.lezzetasistani.app.model.RecipeResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -21,8 +22,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+
+import kotlinx.coroutines.CoroutineDispatcher
+import java.io.IOException
 
 class MissingApiKeyException : Exception()
 
@@ -38,9 +41,15 @@ private data class GeminiModelConfig(
     val thinkingLevel: String? = null
 )
 
-class GeminiApiService {
+class GeminiApiService(
+    private val baseUrl: String = DEFAULT_BASE_URL,
+    private val apiKeyProvider: () -> String = { KeyObfuscator.getSecureApiKey(BuildConfig.GEMINI_API_KEY) },
+    private val retryDelayMs: Long = 300L,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
 
     companion object {
+        const val DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         private val MODEL_FALLBACK_CHAIN = listOf(
             GeminiModelConfig(modelId = "gemini-3.5-flash-lite", thinkingLevel = null),
             GeminiModelConfig(modelId = "gemini-3.6-flash", thinkingLevel = "LOW"),
@@ -67,17 +76,18 @@ class GeminiApiService {
         category: RecipeCategory,
         ingredients: List<String>,
         alcoholPreference: AlcoholPreference = AlcoholPreference.ANY
-    ): List<Recipe> = withContext(Dispatchers.IO) {
-        val apiKey = KeyObfuscator.getSecureApiKey(BuildConfig.GEMINI_API_KEY)
+    ): List<Recipe> = withContext(ioDispatcher) {
+        val apiKey = apiKeyProvider().trim()
         if (apiKey.isBlank()) {
             throw MissingApiKeyException()
         }
 
         var lastError: Exception? = null
+        val normalizedBaseUrl = baseUrl.trimEnd('/')
 
         for ((index, modelConfig) in MODEL_FALLBACK_CHAIN.withIndex()) {
             val url =
-                "https://generativelanguage.googleapis.com/v1beta/models/${modelConfig.modelId}:generateContent"
+                "$normalizedBaseUrl/models/${modelConfig.modelId}:generateContent"
             val requestPayload = buildRequestJson(category, ingredients, alcoholPreference, modelConfig).toString()
 
             val request = Request.Builder()
@@ -88,21 +98,28 @@ class GeminiApiService {
                 .build()
 
             try {
-                val recipes = executeAndParse(request, modelConfig.modelId)
+                val recipes = executeAndParse(request, modelConfig.modelId, category, alcoholPreference)
                 return@withContext recipes
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: GeminiHttpException) {
                 // Yetki hatalarında (401/403) diğer modelleri denemeye gerek yok
                 if (e.statusCode == 401 || e.statusCode == 403) {
                     throw e
                 }
                 lastError = e
-                if (index < MODEL_FALLBACK_CHAIN.lastIndex) {
-                    delay(300)
+                if (index < MODEL_FALLBACK_CHAIN.lastIndex && retryDelayMs > 0L) {
+                    delay(retryDelayMs)
                 }
-            } catch (e: SocketTimeoutException) {
+            } catch (e: GeminiParseException) {
                 lastError = e
-                if (index < MODEL_FALLBACK_CHAIN.lastIndex) {
-                    delay(300)
+                if (index < MODEL_FALLBACK_CHAIN.lastIndex && retryDelayMs > 0L) {
+                    delay(retryDelayMs)
+                }
+            } catch (e: IOException) {
+                lastError = e
+                if (index < MODEL_FALLBACK_CHAIN.lastIndex && retryDelayMs > 0L) {
+                    delay(retryDelayMs)
                 }
             }
         }
@@ -112,7 +129,9 @@ class GeminiApiService {
 
     private fun executeAndParse(
         request: Request,
-        modelId: String
+        modelId: String,
+        category: RecipeCategory,
+        alcoholPreference: AlcoholPreference
     ): List<Recipe> {
         client.newCall(request).execute().use { response ->
             val responseBody = response.body.string()
@@ -126,18 +145,18 @@ class GeminiApiService {
             }
 
             if (responseBody.isBlank()) {
-                throw GeminiParseException("Sunucudan boş yanıt döndü.")
+                throw GeminiParseException("[$modelId] Sunucudan boş yanıt döndü.")
             }
 
             val apiResponse = try {
                 json.decodeFromString<GeminiGenerateContentResponse>(responseBody)
             } catch (e: Exception) {
-                throw GeminiParseException("API yanıtı çözümlenemedi: ${e.message}")
+                throw GeminiParseException("[$modelId] API yanıtı çözümlenemedi: ${e.message}")
             }
 
-            // Düşünme (thought) parçalarını hariç tutup yalnızca gerçek JSON metnini al
-            val rawJsonText = apiResponse.candidates
-                .firstOrNull()
+            val firstCandidate = apiResponse.candidates.firstOrNull()
+
+            val rawJsonText = firstCandidate
                 ?.content
                 ?.parts
                 ?.filter { it.thought != true }
@@ -147,17 +166,32 @@ class GeminiApiService {
                 ?.let(::stripMarkdownCodeFences)
 
             if (rawJsonText.isNullOrBlank()) {
+                val reason = firstCandidate?.finishReason
+                if (reason == "SAFETY" || reason == "RECITATION" || reason == "MAX_TOKENS") {
+                    throw GeminiParseException("[$modelId] Yanıt üretimi tamamlanamadı (Sebep: $reason).")
+                }
                 return emptyList()
             }
 
             val parsed = try {
                 json.decodeFromString<RecipeResponse>(rawJsonText)
             } catch (e: Exception) {
-                throw GeminiParseException("Tarif verisi ayrıştırılamadı: ${e.message}")
+                throw GeminiParseException("[$modelId] Tarif verisi ayrıştırılamadı: ${e.message}")
             }
 
             return parsed.tarifler
                 .filter { it.ad.isNotBlank() && it.malzemeler.isNotEmpty() && it.adimlar.isNotEmpty() }
+                .filter { recipe ->
+                    if (category != RecipeCategory.KOKTEYL) {
+                        true
+                    } else {
+                        when (alcoholPreference) {
+                            AlcoholPreference.ALCOHOLIC -> recipe.alkollu == true
+                            AlcoholPreference.NON_ALCOHOLIC -> recipe.alkollu == false
+                            AlcoholPreference.ANY -> true
+                        }
+                    }
+                }
                 .take(MAX_RECIPES)
         }
     }
@@ -372,7 +406,9 @@ private data class GeminiGenerateContentResponse(
 @Serializable
 private data class GeminiCandidate(
     @SerialName("content")
-    val content: GeminiContent? = null
+    val content: GeminiContent? = null,
+    @SerialName("finishReason")
+    val finishReason: String? = null
 )
 
 @Serializable

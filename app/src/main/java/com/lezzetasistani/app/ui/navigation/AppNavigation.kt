@@ -3,12 +3,14 @@ package com.lezzetasistani.app.ui.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -19,9 +21,9 @@ import com.lezzetasistani.app.ui.screens.HomeScreen
 import com.lezzetasistani.app.ui.screens.IngredientsScreen
 import com.lezzetasistani.app.ui.screens.RecipeDetailScreen
 import com.lezzetasistani.app.ui.screens.ResultsScreen
-import com.lezzetasistani.app.update.UpdateManager
 import com.lezzetasistani.app.update.UpdateState
 import com.lezzetasistani.app.viewmodel.RecipeViewModel
+import com.lezzetasistani.app.viewmodel.UpdateViewModel
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -32,18 +34,32 @@ private object Routes {
 }
 
 @Composable
-fun AppNavigation(
-    viewModel: RecipeViewModel = viewModel()
-) {
+fun AppNavigation() {
+    val context = LocalContext.current.applicationContext
+    val recipeViewModel: RecipeViewModel = viewModel(
+        factory = RecipeViewModel.factory(context)
+    )
+    val updateViewModel: UpdateViewModel = viewModel()
+
     val navController = rememberNavController()
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val updateManager = remember { UpdateManager() }
-    val updateState by updateManager.updateState.collectAsStateWithLifecycle()
+    val uiState by recipeViewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by updateViewModel.updateState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
-        updateManager.checkForUpdates()
+        updateViewModel.checkForUpdatesIfNeeded()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateViewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -54,7 +70,7 @@ fun AppNavigation(
             composable(Routes.HOME) {
                 HomeScreen(
                     onCategorySelected = { category ->
-                        viewModel.selectCategory(category)
+                        recipeViewModel.selectCategory(category)
                         navController.navigate(Routes.INGREDIENTS) {
                             launchSingleTop = true
                         }
@@ -66,14 +82,15 @@ fun AppNavigation(
                 IngredientsScreen(
                     uiState = uiState,
                     onBackClick = { navController.popBackStack() },
-                    onInputChanged = viewModel::onIngredientInputChange,
-                    onAddIngredient = viewModel::addIngredient,
-                    onRemoveIngredient = viewModel::removeIngredient,
-                    onAlcoholPreferenceSelected = viewModel::selectAlcoholPreference,
+                    onInputChanged = recipeViewModel::onIngredientInputChange,
+                    onAddIngredient = recipeViewModel::addIngredient,
+                    onRemoveIngredient = recipeViewModel::removeIngredient,
+                    onAlcoholPreferenceSelected = recipeViewModel::selectAlcoholPreference,
                     onSearchClick = {
-                        viewModel.searchRecipes()
-                        navController.navigate(Routes.RESULTS) {
-                            launchSingleTop = true
+                        if (recipeViewModel.searchRecipes()) {
+                            navController.navigate(Routes.RESULTS) {
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )
@@ -83,9 +100,9 @@ fun AppNavigation(
                 ResultsScreen(
                     uiState = uiState,
                     onBackClick = { navController.popBackStack() },
-                    onRetryClick = viewModel::searchRecipes,
+                    onRetryClick = recipeViewModel::retrySearch,
                     onRecipeClick = { recipe ->
-                        viewModel.selectRecipe(recipe)
+                        recipeViewModel.selectRecipe(recipe)
                         navController.navigate(Routes.DETAIL) {
                             launchSingleTop = true
                         }
@@ -104,18 +121,9 @@ fun AppNavigation(
 
         UpdateDialog(
             updateState = updateState,
-            onUpdateClick = { downloadUrl ->
-                coroutineScope.launch {
-                    updateManager.startDownloadAndInstall(context, downloadUrl)
-                }
-            },
-            onInstallClick = {
-                val currentState = updateState
-                if (currentState is UpdateState.ReadyToInstall) {
-                    updateManager.installApk(context, currentState.apkFile)
-                }
-            },
-            onDismissClick = updateManager::dismissUpdate
+            onUpdateClick = updateViewModel::startDownloadAndInstall,
+            onInstallClick = updateViewModel::installDownloadedApk,
+            onDismissClick = updateViewModel::dismissUpdate
         )
     }
 }

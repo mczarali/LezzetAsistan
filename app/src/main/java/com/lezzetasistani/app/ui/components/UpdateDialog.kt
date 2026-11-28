@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lezzetasistani.app.update.UpdateState
+import java.util.Locale
 
 @Composable
 fun UpdateDialog(
@@ -102,21 +103,39 @@ fun UpdateDialog(
                     }
 
                     is UpdateState.Downloading -> {
-                        val percentage = (updateState.progress * 100).toInt()
+                        val downloadedMb = formatMegabytes(updateState.downloadedBytes)
+                        val statusLine = if (updateState.progress != null && updateState.totalBytes > 0L) {
+                            val percentage = (updateState.progress * 100).toInt()
+                            val totalMb = formatMegabytes(updateState.totalBytes)
+                            "Güncelleme indiriliyor: %$percentage ($downloadedMb / $totalMb)"
+                        } else {
+                            "Güncelleme uygulama içinde indiriliyor ($downloadedMb)..."
+                        }
+
                         Text(
-                            text = "Yeni güncelleme arka planda indiriliyor (%$percentage)...",
+                            text = statusLine,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { updateState.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                        if (updateState.progress != null) {
+                            LinearProgressIndicator(
+                                progress = { updateState.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
                     }
 
                     is UpdateState.ReadyToInstall -> {
@@ -189,4 +208,9 @@ fun UpdateDialog(
             }
         }
     )
+}
+
+private fun formatMegabytes(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f MB", mb)
 }

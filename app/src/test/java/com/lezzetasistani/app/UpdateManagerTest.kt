@@ -17,28 +17,15 @@ class UpdateManagerTest {
 
     @Test
     fun `isNewerVersion returns true when latest version is higher`() {
-        val method = UpdateManager::class.java.getDeclaredMethod(
-            "isNewerVersion",
-            String::class.java,
-            String::class.java
-        ).apply { isAccessible = true }
-
-        val isNewer = method.invoke(updateManager, "1.0.0", "1.0.1") as Boolean
-        assertTrue(isNewer)
+        assertTrue(updateManager.isNewerVersion("1.1.0", "1.2.0"))
+        assertTrue(updateManager.isNewerVersion("1.1.0", "1.1.1"))
+        assertTrue(updateManager.isNewerVersion("1.2.0-beta", "1.2.0"))
     }
 
     @Test
     fun `isNewerVersion returns false when latest version is same or lower`() {
-        val method = UpdateManager::class.java.getDeclaredMethod(
-            "isNewerVersion",
-            String::class.java,
-            String::class.java
-        ).apply { isAccessible = true }
-
-        val isNewerSame = method.invoke(updateManager, "1.0.0", "1.0.0") as Boolean
-        assertFalse(isNewerSame)
-
-        val isNewerLower = method.invoke(updateManager, "1.1.0", "1.0.0") as Boolean
-        assertFalse(isNewerLower)
+        assertFalse(updateManager.isNewerVersion("1.2.0", "1.2.0"))
+        assertFalse(updateManager.isNewerVersion("1.2.0", "1.1.0"))
+        assertFalse(updateManager.isNewerVersion("1.2.0", "1.2.0-rc1"))
     }
 }

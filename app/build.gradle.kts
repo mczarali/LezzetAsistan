@@ -25,6 +25,12 @@ val pixabayApiKey = (localProperties.getProperty("PIXABAY_API_KEY")
     .trim()
     .replace("\"", "\\\"")
 
+val openRouterApiKey = (localProperties.getProperty("OPENROUTER_API_KEY")
+    ?: System.getenv("OPENROUTER_API_KEY")
+    ?: "")
+    .trim()
+    .replace("\"", "\\\"")
+
 val releaseKeystorePath = (localProperties.getProperty("RELEASE_KEYSTORE_PATH")
     ?: System.getenv("RELEASE_KEYSTORE_PATH")
     ?: "").trim()
@@ -53,6 +59,7 @@ android {
 
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
         buildConfigField("String", "PIXABAY_API_KEY", "\"$pixabayApiKey\"")
+        buildConfigField("String", "OPENROUTER_API_KEY", "\"$openRouterApiKey\"")
     }
 
     signingConfigs {

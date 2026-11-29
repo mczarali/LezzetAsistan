@@ -25,6 +25,7 @@ sealed interface RecipeFetchResult {
 
 class RecipeRepository(
     private val apiService: GeminiApiService = GeminiApiService(),
+    private val openRouterApiService: OpenRouterApiService = OpenRouterApiService(),
     private val pixabayApiService: PixabayApiService = PixabayApiService()
 ) {
 
@@ -34,7 +35,15 @@ class RecipeRepository(
         alcoholPreference: AlcoholPreference = AlcoholPreference.ANY
     ): RecipeFetchResult {
         return try {
-            val recipes = apiService.fetchRecipes(category, ingredients, alcoholPreference)
+            val recipes = try {
+                apiService.fetchRecipes(category, ingredients, alcoholPreference)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // B Planı: Gemini tamamen başarısız olursa OpenRouter'ı dene
+                openRouterApiService.fetchRecipes(category, ingredients, alcoholPreference)
+            }
+
             if (recipes.isEmpty()) {
                 RecipeFetchResult.Empty
             } else {

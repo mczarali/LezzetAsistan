@@ -1,9 +1,14 @@
 package com.lezzetasistani.app.update
 
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.lezzetasistani.app.BuildConfig
@@ -147,103 +152,65 @@ class UpdateManager(
         }
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     suspend fun startDownloadAndInstall(
         context: Context,
         downloadUrl: String,
         expectedSizeBytes: Long = 0L
-    ) = withContext(Dispatchers.IO) {
-        val updateDir = File(context.cacheDir, "updates")
-        if (!updateDir.exists()) {
-            updateDir.mkdirs()
-        }
-
-        val tempFile = File(updateDir, "LezzetAsistan_update.apk.tmp")
-        val destinationFile = File(updateDir, "LezzetAsistan_update.apk")
-
+    ) = withContext(Dispatchers.Main) {
         try {
-            if (tempFile.exists()) tempFile.delete()
-            if (destinationFile.exists()) destinationFile.delete()
+            val destinationFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "LezzetAsistan_update.apk")
+            if (destinationFile.exists()) {
+                destinationFile.delete()
+            }
 
             _updateState.value = UpdateState.Downloading(
-                progress = if (expectedSizeBytes > 0L) 0f else null,
+                progress = null,
                 downloadedBytes = 0L,
                 totalBytes = expectedSizeBytes
             )
 
-            val request = Request.Builder()
-                .url(downloadUrl)
-                .addHeader("Accept", "application/octet-stream")
-                .addHeader("User-Agent", "LezzetAsistan/${BuildConfig.VERSION_NAME}")
-                .build()
+            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val request = DownloadManager.Request(Uri.parse(downloadUrl)).apply {
+                setTitle("Lezzet Asistanı Güncellemesi")
+                setDescription("Yeni sürüm indiriliyor...")
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationUri(Uri.fromFile(destinationFile))
+            }
 
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    _updateState.value = UpdateState.Error(
-                        message = "İndirme başarısız oldu (HTTP ${response.code}).",
-                        retryDownloadUrl = downloadUrl
-                    )
-                    return@withContext
-                }
+            val downloadId = downloadManager.enqueue(request)
 
-                val responseBody = response.body
-                val headerLength = responseBody.contentLength()
-                val totalBytes = if (headerLength > 0L) headerLength else expectedSizeBytes
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context, intent: Intent) {
+                    val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1)
+                    if (id == downloadId) {
+                        try {
+                            ctx.unregisterReceiver(this)
+                        } catch (_: Exception) {}
 
-                responseBody.byteStream().use { inputStream ->
-                    FileOutputStream(tempFile).use { outputStream ->
-                        val buffer = ByteArray(16 * 1024)
-                        var bytesRead: Int
-                        var totalBytesRead = 0L
-                        var lastEmitTime = 0L
-
-                        while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                            outputStream.write(buffer, 0, bytesRead)
-                            totalBytesRead += bytesRead
-
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitTime >= 80L || (totalBytes > 0L && totalBytesRead >= totalBytes)) {
-                                lastEmitTime = now
-                                val progress = if (totalBytes > 0L) {
-                                    (totalBytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    null
-                                }
-                                _updateState.value = UpdateState.Downloading(
-                                    progress = progress,
-                                    downloadedBytes = totalBytesRead,
-                                    totalBytes = totalBytes
-                                )
-                            }
+                        if (destinationFile.exists() && isValidApkFile(destinationFile)) {
+                            installApk(ctx, destinationFile)
+                        } else {
+                            _updateState.value = UpdateState.Error(
+                                message = "İndirilen güncelleme dosyası geçersiz veya bozuk.",
+                                retryDownloadUrl = downloadUrl
+                            )
                         }
-                        outputStream.flush()
                     }
                 }
-
-                if (!isValidApkFile(tempFile)) {
-                    tempFile.delete()
-                    _updateState.value = UpdateState.Error(
-                        message = "İndirilen dosya geçerli bir APK paketi değil.",
-                        retryDownloadUrl = downloadUrl
-                    )
-                    return@withContext
-                }
-
-                if (!tempFile.renameTo(destinationFile)) {
-                    tempFile.copyTo(destinationFile, overwrite = true)
-                    tempFile.delete()
-                }
-
-                withContext(Dispatchers.Main) {
-                    installApk(context, destinationFile)
-                }
             }
-        } catch (e: CancellationException) {
-            tempFile.delete()
-            throw e
+
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
         } catch (e: Exception) {
-            tempFile.delete()
             _updateState.value = UpdateState.Error(
-                message = "Güncelleme indirilemedi: ${e.message ?: "Bilinmeyen hata"}",
+                message = "İndirme başlatılamadı: ${e.message ?: "Bilinmeyen hata"}",
                 retryDownloadUrl = downloadUrl
             )
         }
